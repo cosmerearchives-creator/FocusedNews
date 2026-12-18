@@ -1,0 +1,59 @@
+name: Release
+
+# Every push to main builds a signed APK and publishes it as a GitHub Release.
+# Obtainium on the phone watches these releases and installs updates.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check signing secrets
+        id: secrets
+        env:
+          KS: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$PW" ]; then
+            echo "::warning::RELEASE_KEYSTORE_BASE64 / RELEASE_KEYSTORE_PASSWORD secrets are missing, so no release was published."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v5
+        if: steps.secrets.outputs.ok == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+        if: steps.secrets.outputs.ok == 'true'
+      - name: Build signed APK
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          GUARDIAN_API_KEY: ${{ secrets.GUARDIAN_API_KEY }}
+        run: |
+          ./gradlew :app:assembleRelease --console=plain
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/FocusedNews-0.1.${{ github.run_number }}.apk"
+      - name: Publish GitHub Release
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v0.1.${{ github.run_number }}"
+          gh release create "$tag" "$RUNNER_TEMP/FocusedNews-0.1.${{ github.run_number }}.apk" \
+            --target "$GITHUB_SHA" --title "FocusedNews $tag" --generate-notes

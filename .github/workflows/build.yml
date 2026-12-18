@@ -20,6 +20,19 @@ jobs:
         env:
           GUARDIAN_API_KEY: ${{ secrets.GUARDIAN_API_KEY }}
         run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug --console=plain
+      - name: Release build check (throwaway key, proves signing config works)
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -storetype PKCS12 -alias focusednews \
+            -keyalg EC -groupname secp256r1 -validity 1 -storepass ci-only -keypass ci-only -dname CN=CI
+          RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/ci.jks" RELEASE_KEYSTORE_PASSWORD=ci-only BUILD_NUMBER=2 \
+            ./gradlew :app:assembleRelease --console=plain
+          ls -l app/build/outputs/apk/release/
+      - name: Live search check (calls the real news services, never fails the build)
+        continue-on-error: true
+        env:
+          LIVE_NEWS: "1"
+          GUARDIAN_API_KEY: ${{ secrets.GUARDIAN_API_KEY }}
+        run: ./gradlew :core:test --tests '*LiveSmokeTest' --rerun --console=plain
       - name: Upload debug APK
         uses: actions/upload-artifact@v5
         with:

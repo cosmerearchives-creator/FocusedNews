@@ -19,7 +19,7 @@ class GdeltSourceTest {
 
     @BeforeTest fun setUp() {
         server.start()
-        source = GdeltSource(OkHttpClient(), server.url("/api/v2/doc/doc"))
+        source = GdeltSource(OkHttpClient(), server.url("/api/v2/doc/doc"), minIntervalMs = 0)
     }
 
     @AfterTest fun tearDown() = server.close()
@@ -56,12 +56,46 @@ class GdeltSourceTest {
 
     @Test fun `plain text error becomes exception`() = runTest {
         server.enqueue(MockResponse.Builder().body("The specified phrase is too short.").build())
-        assertFailsWith<NewsSourceException> { source.search(SearchQuery.parse("ab"), 10) }
+        assertFailsWith<NewsSourceException> { source.search(SearchQuery.parse("abc"), 10) }
     }
 
     @Test fun `http error becomes exception`() = runTest {
-        server.enqueue(MockResponse.Builder().code(429).body("slow down").build())
+        server.enqueue(MockResponse.Builder().code(500).body("broken").build())
         val e = assertFailsWith<NewsSourceException> { source.search(SearchQuery.parse("news"), 10) }
-        assertTrue("429" in e.message!!)
+        assertTrue("500" in e.message!!)
+    }
+
+    @Test fun `waits and retries once after too many requests`() = runTest {
+        val polite = GdeltSource(OkHttpClient(), server.url("/doc"), nowMs = { testScheduler.currentTime })
+        server.enqueue(MockResponse.Builder().code(429).body("Please limit requests to one every 5 seconds").build())
+        server.enqueue(MockResponse.Builder().body(fixture("gdelt_artlist.json")).build())
+
+        val articles = polite.search(SearchQuery.parse("battery"), 10)
+
+        assertEquals(2, articles.size)
+        assertEquals(2, server.requestCount)
+        assertTrue(testScheduler.currentTime >= 5_500, "second request waited 5.5 s")
+    }
+
+    @Test fun `gives up with a friendly message when still busy`() = runTest {
+        val polite = GdeltSource(OkHttpClient(), server.url("/doc"), nowMs = { testScheduler.currentTime })
+        repeat(2) { server.enqueue(MockResponse.Builder().code(429).body("slow down").build()) }
+        val e = assertFailsWith<NewsSourceException> { polite.search(SearchQuery.parse("battery"), 10) }
+        assertTrue("busy" in e.message!!)
+    }
+
+    @Test fun `spaces back-to-back searches 5 seconds apart`() = runTest {
+        val polite = GdeltSource(OkHttpClient(), server.url("/doc"), nowMs = { testScheduler.currentTime })
+        repeat(2) { server.enqueue(MockResponse.Builder().body(fixture("gdelt_artlist.json")).build()) }
+        polite.search(SearchQuery.parse("battery"), 10)
+        val afterFirst = testScheduler.currentTime
+        polite.search(SearchQuery.parse("battery"), 10)
+        assertTrue(testScheduler.currentTime - afterFirst >= 5_000)
+    }
+
+    @Test fun `drops words GDELT considers too short`() {
+        val q = SearchQuery.parse("State of Decay 3")
+        assertEquals("state decay sourcelang:english", source.toGdeltQuery(q))
+        assertEquals(null, source.toGdeltQuery(SearchQuery.parse("of 3")))
     }
 }
