@@ -16,12 +16,15 @@ val guardianKey: String = localProps.getProperty("guardian.apiKey")
 
 android {
     namespace = "com.focusednews.app"
-    compileSdk = 36
+    compileSdk {
+        // Compose 1.13 / Material3 1.5 need API 37.1 or later to compile against.
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.focusednews.app"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "GUARDIAN_API_KEY", "\"${guardianKey.replace("\"", "")}\"")
