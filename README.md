@@ -58,3 +58,18 @@ on the Play Store, move the key to a small server that proxies the requests.
 
 `.github/workflows/build.yml` runs the core and app unit tests and builds a debug APK on every
 push. The APK is attached to each run as an artifact.
+
+## Install and auto-update (GitHub Releases + Obtainium)
+
+Every push to `main` builds a signed APK and publishes it on the
+[Releases page](https://github.com/cosmerearchives-creator/FocusedNews/releases).
+On the phone, install [Obtainium](https://github.com/ImranR98/Obtainium), add this repository's
+URL as an app, and it installs FocusedNews and keeps it updated.
+
+Release signing needs two repository secrets (Settings → Secrets and variables → Actions):
+
+- `RELEASE_KEYSTORE_BASE64`: the release keystore, base64-encoded
+- `RELEASE_KEYSTORE_PASSWORD`: its password (store and key use the same one, alias `focusednews`)
+
+Keep a private backup of the keystore. If it is lost, phones must uninstall and reinstall the app
+once to accept a new key.
