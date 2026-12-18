@@ -1,0 +1,33 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      # ubuntu-latest ships the Android SDK and sets ANDROID_HOME, so :app is included.
+      - name: Unit tests and debug APK
+        env:
+          GUARDIAN_API_KEY: ${{ secrets.GUARDIAN_API_KEY }}
+        run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug --console=plain
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: focusednews-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-reports
+          path: "**/build/reports/tests/"

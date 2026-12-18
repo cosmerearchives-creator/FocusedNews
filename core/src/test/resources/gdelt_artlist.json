@@ -1,0 +1,4 @@
+{"articles": [
+ {"url": "https://www.example-news.com/2026/12/17/ev-battery-recycling/", "url_mobile": "", "title": "EV battery recycling plant opens in Nevada", "seendate": "20261217T143000Z", "socialimage": "https://www.example-news.com/img/ev.jpg", "domain": "example-news.com", "language": "English", "sourcecountry": "United States"},
+ {"url": "https://another.example.org/business/battery-prices", "url_mobile": "", "title": "Battery prices keep falling", "seendate": "20261216T090000Z", "socialimage": "", "domain": "another.example.org", "language": "English", "sourcecountry": "United Kingdom"}
+]}
