@@ -26,4 +26,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    testLogging {
+        showStandardStreams = System.getenv("LIVE_NEWS") == "1"
+    }
 }

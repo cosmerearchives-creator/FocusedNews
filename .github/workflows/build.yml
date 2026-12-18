@@ -20,6 +20,12 @@ jobs:
         env:
           GUARDIAN_API_KEY: ${{ secrets.GUARDIAN_API_KEY }}
         run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug --console=plain
+      - name: Live search check (calls the real news services, never fails the build)
+        continue-on-error: true
+        env:
+          LIVE_NEWS: "1"
+          GUARDIAN_API_KEY: ${{ secrets.GUARDIAN_API_KEY }}
+        run: ./gradlew :core:test --tests '*LiveSmokeTest' --rerun --console=plain
       - name: Upload debug APK
         uses: actions/upload-artifact@v5
         with:

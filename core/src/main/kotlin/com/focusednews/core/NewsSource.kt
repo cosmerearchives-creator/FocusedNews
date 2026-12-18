@@ -8,4 +8,7 @@ interface NewsSource {
     suspend fun search(query: SearchQuery, limit: Int): List<Article>
 }
 
-class NewsSourceException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class NewsSourceException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** HTTP 429: the source wants us to slow down. */
+class RateLimitedException(message: String) : NewsSourceException(message)
