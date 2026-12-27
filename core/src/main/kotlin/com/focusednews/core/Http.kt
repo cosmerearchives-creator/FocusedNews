@@ -24,6 +24,9 @@ internal suspend fun OkHttpClient.getText(url: okhttp3.HttpUrl, sourceName: Stri
         try {
             newCall(request).execute().use { response ->
                 val body = response.body.string()
+                if (response.code == 429) {
+                    throw RateLimitedException("$sourceName is busy (too many requests). Try again in a few seconds.")
+                }
                 if (!response.isSuccessful) {
                     throw NewsSourceException("$sourceName returned HTTP ${response.code}: ${body.take(200)}")
                 }

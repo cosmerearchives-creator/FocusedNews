@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.focusednews.app.BuildConfig
 import com.focusednews.core.Article
 import com.focusednews.core.GdeltSource
+import com.focusednews.core.GoogleNewsRssSource
 import com.focusednews.core.GuardianSource
 import com.focusednews.core.NewsSearcher
 import com.focusednews.core.NewsSource
@@ -53,6 +54,7 @@ class SearchViewModel(
 
     companion object {
         fun defaultSources(): List<NewsSource> = buildList {
+            add(GoogleNewsRssSource())
             add(GdeltSource())
             if (BuildConfig.GUARDIAN_API_KEY.isNotBlank()) add(GuardianSource(BuildConfig.GUARDIAN_API_KEY))
         }

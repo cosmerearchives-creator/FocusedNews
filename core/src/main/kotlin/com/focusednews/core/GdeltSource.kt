@@ -1,5 +1,8 @@
 package com.focusednews.core
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl
@@ -19,19 +22,27 @@ class GdeltSource(
     private val baseUrl: HttpUrl = "https://api.gdeltproject.org/api/v2/doc/doc".toHttpUrl(),
     /** e.g. "english"; null searches every language. */
     private val language: String? = "english",
+    /** GDELT allows one request every 5 seconds per client. */
+    private val minIntervalMs: Long = 5_500,
+    private val maxRetries: Int = 1,
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) : NewsSource {
     override val name = "GDELT"
 
+    private val gate = Mutex()
+    private var lastRequestAt = Long.MIN_VALUE / 2
+
     override suspend fun search(query: SearchQuery, limit: Int): List<Article> {
         if (query.isEmpty) return emptyList()
+        val gdeltQuery = toGdeltQuery(query) ?: return emptyList()
         val url = baseUrl.newBuilder()
-            .addQueryParameter("query", toGdeltQuery(query))
+            .addQueryParameter("query", gdeltQuery)
             .addQueryParameter("mode", "artlist")
             .addQueryParameter("format", "json")
             .addQueryParameter("sort", "datedesc")
             .addQueryParameter("maxrecords", limit.coerceIn(1, 250).toString())
             .build()
-        val body = http.getText(url, name)
+        val body = fetchPolitely(url)
         // GDELT answers query errors with a plain-text message instead of JSON.
         if (!body.trimStart().startsWith("{")) {
             if (body.isBlank()) return emptyList()
@@ -41,13 +52,42 @@ class GdeltSource(
         return parsed.articles.map { it.toArticle(name) }
     }
 
-    fun toGdeltQuery(query: SearchQuery): String = buildString {
-        val parts = query.required.map { group ->
-            val terms = group.map { it.quotedIfPhrase() }
-            if (terms.size == 1) terms[0] else terms.joinToString(" OR ", "(", ")")
-        } + query.excluded.map { "-" + it.quotedIfPhrase() }
-        append(parts.joinToString(" "))
-        language?.let { append(" sourcelang:$it") }
+    /** Waits out GDELT's 5 second rule, and retries when it still says "too many requests". */
+    private suspend fun fetchPolitely(url: HttpUrl): String = gate.withLock {
+        var attempt = 0
+        while (true) {
+            val wait = lastRequestAt + minIntervalMs - nowMs()
+            if (wait > 0) delay(wait)
+            lastRequestAt = nowMs()
+            try {
+                return@withLock http.getText(url, name)
+            } catch (e: RateLimitedException) {
+                if (attempt >= maxRetries) throw e
+                attempt++
+            }
+        }
+        @Suppress("UNREACHABLE_CODE")
+        throw IllegalStateException()
+    }
+
+    /**
+     * GDELT rejects single words shorter than 3 characters (like "of" or "3"), so those are
+     * left out of the GDELT query; strict mode still checks them in the results.
+     * Returns null when nothing searchable is left.
+     */
+    fun toGdeltQuery(query: SearchQuery): String? {
+        fun ok(term: String) = ' ' in term || term.length >= 3
+        val parts = query.required.mapNotNull { group ->
+            val terms = group.filter(::ok).map { it.quotedIfPhrase() }
+            when {
+                terms.isEmpty() -> null
+                terms.size == 1 -> terms[0]
+                else -> terms.joinToString(" OR ", "(", ")")
+            }
+        }
+        if (parts.isEmpty()) return null
+        val excluded = query.excluded.filter(::ok).map { "-" + it.quotedIfPhrase() }
+        return (parts + excluded).joinToString(" ") + (language?.let { " sourcelang:$it" } ?: "")
     }
 
     @Serializable
